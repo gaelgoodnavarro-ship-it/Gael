@@ -1,0 +1,103 @@
+name: Crear APK
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Crear proyecto
+        run: |
+          mkdir -p app/src/main/java/com/ejemplo/probando app/src/main/res/raw
+          mp3=$(find . -maxdepth 1 -iname '*.mp3' | head -n 1)
+          if [ -z "$mp3" ]; then echo "Falta subir el MP3"; exit 1; fi
+          cp "$mp3" app/src/main/res/raw/musica.mp3
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.7.0' }
+          android {
+              namespace 'com.ejemplo.probando'
+              compileSdk 35
+              defaultConfig {
+                  applicationId 'com.ejemplo.probando'
+                  minSdk 23
+                  targetSdk 35
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application android:label="Probando">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/ejemplo/probando/MainActivity.java <<'EOF'
+          package com.ejemplo.probando;
+
+          import android.app.Activity;
+          import android.media.MediaPlayer;
+          import android.os.Bundle;
+          import android.view.Gravity;
+          import android.widget.TextView;
+
+          public class MainActivity extends Activity {
+              private MediaPlayer musica;
+
+              @Override
+              protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  TextView texto = new TextView(this);
+                  texto.setText("Probando");
+                  texto.setTextSize(40);
+                  texto.setGravity(Gravity.CENTER);
+                  setContentView(texto);
+                  musica = MediaPlayer.create(this, R.raw.musica);
+                  if (musica != null) musica.setLooping(true);
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  if (musica != null) musica.start();
+              }
+
+              @Override
+              protected void onPause() {
+                  if (musica != null) musica.pause();
+                  super.onPause();
+              }
+
+              @Override
+              protected void onDestroy() {
+                  if (musica != null) musica.release();
+                  super.onDestroy();
+              }
+          }
+          EOF
+      - run: gradle :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Probando-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
